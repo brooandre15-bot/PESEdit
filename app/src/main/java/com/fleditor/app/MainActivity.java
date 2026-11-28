@@ -132,7 +132,8 @@ public class MainActivity extends Activity {
     }
 
     private String squadMsg() {
-        return tr("Skuad ", "Squad ") + clubNames.get(myClubCode) + ": " + shown.size()
+        String cn = clubNames.get(myClubCode);
+        return tr("Skuad ", "Squad ") + (cn == null ? "?" : cn) + ": " + shown.size()
                 + tr(" pemain. Ketuk pemain untuk jual / pinjamkan.", " players. Tap a player to sell / loan out.");
     }
 
@@ -147,7 +148,7 @@ public class MainActivity extends Activity {
         if (edit == null && ml == null)
             status.setText(tr("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.",
                     "Open EDIT.bin (for names), then the ML file. Then search for a player and tap to transfer."));
-        else if (showMy && edit != null && ml != null) { refresh(); status.setText(squadMsg()); }
+        else if (showMy && myClubValid()) { refresh(); status.setText(squadMsg()); }
         else afterLoad();
     }
 
@@ -193,7 +194,19 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** True if my club (saved by club code) exists in the currently loaded EDIT.bin and ML file. */
+    private boolean myClubValid() {
+        if (edit == null || ml == null || myClubCode < 0 || clubNames.get(myClubCode) == null) return false;
+        for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet())
+            if (c.getValue() == myClubCode) return true;
+        return false;
+    }
+
     private void afterLoad() {
+        if (showMy && !myClubValid()) {            // other patch / save: the remembered club is not in these files
+            showMy = false;
+            btnMy.setText(tr("Skuad Klub Saya", "My Club Squad"));
+        }
         if (edit == null) status.setText(tr("Sekarang buka EDIT.bin (untuk nama pemain & klub).", "Now open EDIT.bin (for player & club names)."));
         else if (ml == null) status.setText(tr("Sekarang buka file ML.", "Now open the ML file."));
         else status.setText(ml.playerCount() + tr(" pemain, slot negosiasi kosong: ", " players, free negotiation slots: ") + ml.freeNegotiationSlots());
@@ -229,7 +242,7 @@ public class MainActivity extends Activity {
     /** Show only my club's squad (handy for selling players); first use asks which club is mine. */
     private void toggleMyClub() {
         if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
-        if (myClubCode < 0) { chooseMyClub(); return; }
+        if (!myClubValid()) { chooseMyClub(); return; }
         showMy = !showMy;
         btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
         refresh();

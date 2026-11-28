@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
 
     private String squadMsg() {
         String cn = clubNames.get(myClubCode);
-        return tr("Skuad ", "Squad ") + (cn == null ? "?" : cn) + ": " + shown.size()
+        return tr("Skuad ", "Squad ") + (cn == null ? tr("klub kode ", "club code ") + myClubCode : cn) + ": " + shown.size()
                 + tr(" pemain. Ketuk pemain untuk jual / pinjamkan.", " players. Tap a player to sell / loan out.");
     }
 
@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
 
     /** True if my club (saved by club code) exists in the currently loaded EDIT.bin and ML file. */
     private boolean myClubValid() {
-        if (edit == null || ml == null || myClubCode < 0 || clubNames.get(myClubCode) == null) return false;
+        if (edit == null || ml == null || myClubCode < 0) return false;
         for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet())
             if (c.getValue() == myClubCode) return true;
         return false;
@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
         final List<String> labels = new ArrayList<>();
         for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) {
             String n = clubNames.get(c.getValue());
-            if (n == null) continue;
+            if (n == null) n = tr("Klub #", "Club #") + c.getKey() + " [" + c.getValue() + "]";   // no name in EDIT.bin
             nums.add(c.getKey()); codes.add(c.getValue()); labels.add(n + " (" + ml.clubSize(c.getKey()) + ")");
         }
         final List<Integer> order = new ArrayList<>();     // alphabetical order of the clubs
@@ -301,7 +301,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { fill.run(); }
         });
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle(title).setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
+                .setTitle(title + " (" + labels.size() + ")").setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
         lv.setOnItemClickListener((p, v, pos, id) -> {
             dlg.dismiss();
             int k = idx.get(pos);
@@ -316,7 +316,7 @@ public class MainActivity extends Activity {
         final List<String> labels = new ArrayList<>();
         for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) {
             String n = clubNames.get(c.getValue());
-            if (n == null) continue;
+            if (n == null) n = tr("Klub #", "Club #") + c.getKey() + " [" + c.getValue() + "]";   // no name in EDIT.bin
             nums.add(c.getKey()); labels.add(n + " (" + ml.clubSize(c.getKey()) + ")");
         }
         final List<Integer> order = new ArrayList<>();     // alphabetical order of the clubs
@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { fill.run(); }
         });
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle(playerName(mi) + tr(" pindah ke...", " moves to...")).setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
+                .setTitle(playerName(mi) + tr(" pindah ke...", " moves to...") + " (" + labels.size() + ")").setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
         lv.setOnItemClickListener((p, v, pos, id) -> {
             dlg.dismiss();
             int k = idx.get(pos);

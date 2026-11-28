@@ -43,31 +43,36 @@ public class MainActivity extends Activity {
     private ArrayAdapter<String> adapter;
     private TextView status;
     private EditText search;
-    private Button btnSave, btnMy;
+    private Button btnSave, btnMy, bEdit, bMl, bGp, bPick, bLang;
+    private boolean en = false;           // English UI (default: follows phone language, switchable)
     private int myClubCode = -1;          // club code of the user's own club (remembered)
     private boolean showMy = false;       // list only my club's squad
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
+        String lang = getSharedPreferences("pes", MODE_PRIVATE).getString("lang", null);
+        if (lang != null) en = lang.equals("en");
+        else { String dl = java.util.Locale.getDefault().getLanguage(); en = !(dl.equals("in") || dl.equals("id")); }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
         root.setBackgroundColor(0xFF000000);
 
         LinearLayout bar = new LinearLayout(this);
-        Button bEdit = new Button(this); bEdit.setText("1. Buka EDIT.bin");
-        Button bMl = new Button(this); bMl.setText("2. Buka ML");
+        bEdit = new Button(this);
+        bMl = new Button(this);
         btnSave = new Button(this); btnSave.setText("3. Simpan");
         btnSave.setEnabled(false);
-        Button bGp = new Button(this); bGp.setText("GP");
+        bGp = new Button(this); bGp.setText("GP");
         for (Button b : new Button[]{bEdit, bMl, bGp, btnSave})
             bar.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(bar);
 
         LinearLayout bar2 = new LinearLayout(this);
         btnMy = new Button(this); btnMy.setText("Skuad Klub Saya");
-        Button bPick = new Button(this); bPick.setText("Ganti Klub Saya");
-        for (Button b : new Button[]{btnMy, bPick})
+        bPick = new Button(this);
+        bLang = new Button(this);
+        for (Button b : new Button[]{btnMy, bPick, bLang})
             bar2.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(bar2);
         myClubCode = getSharedPreferences("pes", MODE_PRIVATE).getInt("myClubCode", -1);
@@ -99,12 +104,51 @@ public class MainActivity extends Activity {
         bGp.setOnClickListener(v -> editGp());
         btnMy.setOnClickListener(v -> toggleMyClub());
         bPick.setOnClickListener(v -> chooseMyClub());
+        bLang.setOnClickListener(v -> {
+            en = !en;
+            getSharedPreferences("pes", MODE_PRIVATE).edit().putString("lang", en ? "en" : "id").apply();
+            applyLanguage();
+        });
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
             public void onTextChanged(CharSequence a, int b, int c, int d) {}
             public void afterTextChanged(Editable e) { refresh(); }
         });
         list.setOnItemClickListener((p, v, pos, id) -> chooseClub(shown.get(pos)));
+        applyLanguage();
+    }
+
+    private String tr(String id, String english) { return en ? english : id; }
+
+    /** Error messages from the core library are Indonesian; translate the known ones. */
+    private String errText(Exception e) {
+        String m = String.valueOf(e.getMessage());
+        if (!en) return m;
+        if (m.startsWith("Tabel pemain tidak ditemukan")) return "Player table not found (not a Master League save?)";
+        if (m.startsWith("Tabel negosiasi")) return "Negotiation table not found in this file";
+        if (m.startsWith("CRC tidak cocok")) return "CRC mismatch - not a valid PES2013 EDIT.bin / ML file";
+        if (m.startsWith("File terlalu kecil")) return "File too small, not a PES2013 file";
+        return m;
+    }
+
+    private String squadMsg() {
+        return tr("Skuad ", "Squad ") + clubNames.get(myClubCode) + ": " + shown.size()
+                + tr(" pemain. Ketuk pemain untuk jual / pinjamkan.", " players. Tap a player to sell / loan out.");
+    }
+
+    private void applyLanguage() {
+        bEdit.setText(tr("1. Buka EDIT.bin", "1. Open EDIT.bin"));
+        bMl.setText(tr("2. Buka ML", "2. Open ML"));
+        btnSave.setText(tr("3. Simpan", "3. Save"));
+        bPick.setText(tr("Ganti Klub Saya", "Change My Club"));
+        bLang.setText(en ? "Language: English" : "Bahasa: Indonesia");
+        btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
+        search.setHint(tr("Cari nama pemain...", "Search player name..."));
+        if (edit == null && ml == null)
+            status.setText(tr("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.",
+                    "Open EDIT.bin (for names), then the ML file. Then search for a player and tap to transfer."));
+        else if (showMy && edit != null && ml != null) { refresh(); status.setText(squadMsg()); }
+        else afterLoad();
     }
 
     private void pick(int req) {
@@ -126,7 +170,7 @@ public class MainActivity extends Activity {
     }
 
     private void load(final Uri uri, final boolean isMl) {
-        status.setText("Membaca & mendekripsi...");
+        status.setText(tr("Membaca & mendekripsi...", "Reading & decrypting..."));
         new Thread(() -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 ByteArrayOutputStream bo = new ByteArrayOutputStream(8 << 20);
@@ -144,15 +188,15 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> { edit = b; idMap = map; clubNames = clubs; afterLoad(); });
                 }
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("Gagal: " + e.getMessage()));
+                runOnUiThread(() -> status.setText(tr("Gagal: ", "Failed: ") + errText(e)));
             }
         }).start();
     }
 
     private void afterLoad() {
-        if (edit == null) status.setText("Sekarang buka EDIT.bin (untuk nama pemain & klub).");
-        else if (ml == null) status.setText("Sekarang buka file ML.");
-        else status.setText(ml.playerCount() + " pemain, slot negosiasi kosong: " + ml.freeNegotiationSlots());
+        if (edit == null) status.setText(tr("Sekarang buka EDIT.bin (untuk nama pemain & klub).", "Now open EDIT.bin (for player & club names)."));
+        else if (ml == null) status.setText(tr("Sekarang buka file ML.", "Now open the ML file."));
+        else status.setText(ml.playerCount() + tr(" pemain, slot negosiasi kosong: ", " players, free negotiation slots: ") + ml.freeNegotiationSlots());
         refresh();
     }
 
@@ -162,9 +206,9 @@ public class MainActivity extends Activity {
     }
 
     private String clubName(int number, int code) {
-        if (number == MlBin.FREE_AGENTS) return "tanpa klub";
+        if (number == MlBin.FREE_AGENTS) return tr("tanpa klub", "free agent");
         String n = clubNames.get(code);
-        return n == null ? "klub #" + number : n;
+        return n == null ? tr("klub #", "club #") + number : n;
     }
 
     private void refresh() {
@@ -184,24 +228,24 @@ public class MainActivity extends Activity {
 
     /** Show only my club's squad (handy for selling players); first use asks which club is mine. */
     private void toggleMyClub() {
-        if (edit == null || ml == null) { status.setText("Buka EDIT.bin dan file ML dulu."); return; }
+        if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
         if (myClubCode < 0) { chooseMyClub(); return; }
         showMy = !showMy;
-        btnMy.setText(showMy ? "Semua Pemain" : "Skuad Klub Saya");
+        btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
         refresh();
-        if (showMy) status.setText("Skuad " + clubNames.get(myClubCode) + ": " + shown.size() + " pemain. Ketuk pemain untuk jual / pinjamkan.");
-        else status.setText(ml.playerCount() + " pemain, slot negosiasi kosong: " + ml.freeNegotiationSlots());
+        if (showMy) status.setText(squadMsg());
+        else status.setText(ml.playerCount() + tr(" pemain, slot negosiasi kosong: ", " players, free negotiation slots: ") + ml.freeNegotiationSlots());
     }
 
     private void chooseMyClub() {
-        if (edit == null || ml == null) { status.setText("Buka EDIT.bin dan file ML dulu."); return; }
-        pickClub("Pilih klub kamu", (number, code, name) -> {
+        if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
+        pickClub(tr("Pilih klub kamu", "Choose your club"), (number, code, name) -> {
             myClubCode = code;
             getSharedPreferences("pes", MODE_PRIVATE).edit().putInt("myClubCode", code).apply();
             showMy = true;
-            btnMy.setText("Semua Pemain");
+            btnMy.setText(tr("Semua Pemain", "All Players"));
             refresh();
-            status.setText("Skuad " + name + ": " + shown.size() + " pemain. Ketuk pemain untuk jual / pinjamkan.");
+            status.setText(squadMsg());
         });
     }
 
@@ -221,7 +265,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(30, 10, 30, 0);
-        final EditText q = new EditText(this); q.setHint("Cari klub..."); q.setSingleLine(true);
+        final EditText q = new EditText(this); q.setHint(tr("Cari klub...", "Search club...")); q.setSingleLine(true);
         box.addView(q);
         final ListView lv = new ListView(this);
         final List<Integer> idx = new ArrayList<>();
@@ -242,7 +286,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { fill.run(); }
         });
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle(title).setView(box).setNegativeButton("Batal", null).create();
+                .setTitle(title).setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
         lv.setOnItemClickListener((p, v, pos, id) -> {
             dlg.dismiss();
             int k = idx.get(pos);
@@ -264,7 +308,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(30, 10, 30, 0);
-        final EditText q = new EditText(this); q.setHint("Cari klub tujuan..."); q.setSingleLine(true);
+        final EditText q = new EditText(this); q.setHint(tr("Cari klub tujuan...", "Search destination club...")); q.setSingleLine(true);
         box.addView(q);
         final ListView lv = new ListView(this);
         final List<Integer> idx = new ArrayList<>();
@@ -285,7 +329,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { fill.run(); }
         });
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle(playerName(mi) + " pindah ke...").setView(box).setNegativeButton("Batal", null).create();
+                .setTitle(playerName(mi) + tr(" pindah ke...", " moves to...")).setView(box).setNegativeButton(tr("Batal", "Cancel"), null).create();
         lv.setOnItemClickListener((p, v, pos, id) -> {
             dlg.dismiss();
             int k = idx.get(pos);
@@ -301,35 +345,36 @@ public class MainActivity extends Activity {
         box.setPadding(40, 20, 40, 0);
         final RadioGroup rg = new RadioGroup(this);
         RadioButton rt = new RadioButton(this); rt.setText("Transfer"); rt.setId(1001);
-        RadioButton rl = new RadioButton(this); rl.setText("Pinjam"); rl.setId(1002);
+        RadioButton rl = new RadioButton(this); rl.setText(tr("Pinjam", "Loan")); rl.setId(1002);
         rg.addView(rt); rg.addView(rl); rg.check(1001);
         box.addView(rg);
-        final EditText fee = num(box, "Biaya transfer (£)", "0");
-        final EditText sal = num(box, "Gaji (£)", "0");
-        final EditText yrs = num(box, "Lama kontrak (1-5 tahun)", "5");
+        final EditText fee = num(box, tr("Biaya transfer (£)", "Transfer fee (£)"), "0");
+        final EditText sal = num(box, tr("Gaji (£)", "Salary (£)"), "0");
+        final EditText yrs = num(box, tr("Lama kontrak (1-5 tahun)", "Contract length (1-5 years)"), "5");
         new AlertDialog.Builder(this).setTitle(playerName(mi) + " → " + destName).setView(box)
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Buat", (d, w) -> {
+                .setNegativeButton(tr("Batal", "Cancel"), null)
+                .setPositiveButton(tr("Buat", "Create"), (d, w) -> {
                     int slot = ml.addNegotiation(mi, destClub, rg.getCheckedRadioButtonId() == 1002,
                             parse(fee), parse(sal), (int) parse(yrs));
-                    status.setText(slot < 0 ? "Slot negosiasi penuh"
-                            : "Negosiasi dibuat (status: Saya Setujui). Tekan Simpan, lalu setujui di game. Slot kosong: "
+                    status.setText(slot < 0 ? tr("Slot negosiasi penuh", "Negotiation slots full")
+                            : tr("Negosiasi dibuat (status: Saya Setujui). Tekan Simpan, lalu setujui di game. Slot kosong: ",
+                                 "Negotiation created (status: I Will Approve). Press Save, then approve it in the game. Free slots: ")
                             + ml.freeNegotiationSlots());
                 }).show();
     }
 
     /** Edit GP (Master League points) of the loaded ML save. */
     private void editGp() {
-        if (ml == null) { status.setText("Buka file ML dulu."); return; }
+        if (ml == null) { status.setText(tr("Buka file ML dulu.", "Open the ML file first.")); return; }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(40, 20, 40, 0);
         final EditText gp = num(box, "GP (0 - 99999999)", String.valueOf(ml.gp()));
-        new AlertDialog.Builder(this).setTitle("Ubah GP").setView(box)
-                .setNegativeButton("Batal", null)
+        new AlertDialog.Builder(this).setTitle(tr("Ubah GP", "Edit GP")).setView(box)
+                .setNegativeButton(tr("Batal", "Cancel"), null)
                 .setPositiveButton("Set", (d, w) -> {
                     ml.setGp(Math.min(parse(gp), 99999999L));
-                    status.setText("GP diubah menjadi " + ml.gp() + ". Tekan Simpan.");
+                    status.setText(tr("GP diubah menjadi ", "GP set to ") + ml.gp() + tr(". Tekan Simpan.", ". Press Save."));
                 }).show();
     }
 
@@ -353,9 +398,9 @@ public class MainActivity extends Activity {
                 if (dir != null && mlOrig != null)
                     try (FileOutputStream fo = new FileOutputStream(new File(dir, "ML.bin.bak"))) { fo.write(mlOrig); }
                 try (OutputStream os = getContentResolver().openOutputStream(mlUri, "wt")) { os.write(out); }
-                runOnUiThread(() -> status.setText("Tersimpan. Cadangan asli: ML.bin.bak (folder data app)"));
+                runOnUiThread(() -> status.setText(tr("Tersimpan. Cadangan asli: ML.bin.bak (folder data app)", "Saved. Original backup: ML.bin.bak (app data folder)")));
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("Gagal simpan: " + e.getMessage()));
+                runOnUiThread(() -> status.setText(tr("Gagal simpan: ", "Save failed: ") + errText(e)));
             }
         }).start();
     }

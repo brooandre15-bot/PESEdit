@@ -1,14 +1,1 @@
-plugins { id 'com.android.application' }
-android {
-    namespace 'com.fleditor.app'
-    compileSdk 34
-    defaultConfig {
-        applicationId 'com.fleditor.pes2013'
-        minSdk 21
-        targetSdk 34
-        versionCode 1
-        versionName '0.1'
-    }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false } }
-}
+plugins { id 'com.android.application' version '8.5.2' apply false }

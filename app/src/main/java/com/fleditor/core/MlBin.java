@@ -23,6 +23,8 @@ public final class MlBin extends PesFile {
      * relaxed: copies only mostly equal (they drift apart once seasons are played); extra sanity checks
      * on club number and player ID (while locating the table) keep other data (zero-filled or text areas) from being mistaken for it.
      */
+    private static final int MAX_CLUB_NO = 0x3FF;
+
     private boolean ok(int p, boolean strict, boolean checkId) {
         int o = HDR + p;
         if (p < 0 || o + REC > plain.length) return false;
@@ -31,7 +33,7 @@ public final class MlBin extends PesFile {
         if (strict) return eq == 44;
         if (eq < 20) return false;
         int cn = u16(plain, o + 0x0C);
-        if (cn > 230 && cn != FREE_AGENTS) return false;
+        if (cn > MAX_CLUB_NO && cn != FREE_AGENTS) return false;   // club numbers reach ~245 depending on the save
         if (!checkId) return true;
         long id = u16(plain, o) | ((long) u16(plain, o + 2) << 16);
         return id >= 1 && id <= 0xFFFFFFL;
@@ -50,7 +52,9 @@ public final class MlBin extends PesFile {
             if (!run) continue;
             while (ok(p - REC, strict, false)) p -= REC;   // extend without the ID check: edge records (dummy, special) have odd IDs
             int n = 0;
-            while (ok(p + n * REC, strict, false)) n++;
+            // count with the relaxed test even when the start was found strictly: after seasons are played
+            // some records no longer have identical ability copies, which would cut the table short
+            while (ok(p + n * REC, false, false)) n++;
             return new int[]{p, n};
         }
         return null;
@@ -96,13 +100,21 @@ public final class MlBin extends PesFile {
     /** club number -> club code, taken from player records */
     public java.util.TreeMap<Integer, Integer> clubs() {
         java.util.TreeMap<Integer, Integer> m = new java.util.TreeMap<>();
-        for (int i = 0; i < count; i++) { int n = clubNumber(i); if (n != FREE_AGENTS) m.putIfAbsent(n, clubCode(i)); }
+        for (int i = 0; i < count; i++) {
+            int n = clubNumber(i);
+            if (n == FREE_AGENTS) continue;
+            int c = clubCode(i);
+            Integer old = m.get(n);
+            if (old == null || (old == 0 && c != 0)) m.put(n, c);   // club number 0 also holds unassigned players with code 0
+        }
         return m;
     }
 
     public int clubSize(int clubNumber) {
+        Integer code = clubs().get(clubNumber);
         int c = 0;
-        for (int i = 0; i < count; i++) if (clubNumber(i) == clubNumber) c++;
+        for (int i = 0; i < count; i++)
+            if (clubNumber(i) == clubNumber && (code == null || clubCode(i) == code)) c++;
         return c;
     }
 

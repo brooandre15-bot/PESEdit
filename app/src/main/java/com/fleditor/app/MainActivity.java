@@ -3,6 +3,7 @@ package com.fleditor.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
+        root.setBackgroundColor(0xFF000000);
 
         LinearLayout bar = new LinearLayout(this);
         Button bEdit = new Button(this); bEdit.setText("1. Buka EDIT.bin");
@@ -61,16 +63,22 @@ public class MainActivity extends Activity {
 
         status = new TextView(this);
         status.setText("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.");
+        status.setTextColor(0xFFCCCCCC);
         root.addView(status);
 
         search = new EditText(this);
         search.setHint("Cari nama pemain...");
         search.setSingleLine(true);
+        search.setTextColor(0xFFFFFFFF);
+        search.setHintTextColor(0x99FFFFFF);
         root.addView(search);
 
         ListView list = new ListView(this);
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<String>());
         list.setAdapter(adapter);
+        list.setCacheColorHint(0);
+        list.setDivider(new ColorDrawable(0x33FFFFFF));
+        list.setDividerHeight(1);
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
 

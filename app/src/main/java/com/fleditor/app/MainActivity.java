@@ -270,11 +270,13 @@ public class MainActivity extends Activity {
         final List<Integer> codes = new ArrayList<>();
         final List<String> labels = new ArrayList<>();
         for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) {
-            if (c.getValue() < 1000) continue;             // national teams
             String n = clubNames.get(c.getValue());
             if (n == null) continue;
             nums.add(c.getKey()); codes.add(c.getValue()); labels.add(n + " (" + ml.clubSize(c.getKey()) + ")");
         }
+        final List<Integer> order = new ArrayList<>();     // alphabetical order of the clubs
+        for (int k = 0; k < labels.size(); k++) order.add(k);
+        java.util.Collections.sort(order, (x, y) -> labels.get(x).compareToIgnoreCase(labels.get(y)));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(30, 10, 30, 0);
@@ -288,7 +290,7 @@ public class MainActivity extends Activity {
         final Runnable fill = () -> {
             String s = q.getText().toString().trim().toLowerCase();
             idx.clear(); ad.clear();
-            for (int k = 0; k < labels.size(); k++)
+            for (int k : order)
                 if (s.isEmpty() || labels.get(k).toLowerCase().contains(s)) { idx.add(k); ad.add(labels.get(k)); }
             ad.notifyDataSetChanged();
         };
@@ -313,11 +315,13 @@ public class MainActivity extends Activity {
         final List<Integer> nums = new ArrayList<>();      // club numbers
         final List<String> labels = new ArrayList<>();
         for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) {
-            if (c.getValue() < 1000) continue;             // national teams
             String n = clubNames.get(c.getValue());
             if (n == null) continue;
             nums.add(c.getKey()); labels.add(n + " (" + ml.clubSize(c.getKey()) + ")");
         }
+        final List<Integer> order = new ArrayList<>();     // alphabetical order of the clubs
+        for (int k = 0; k < labels.size(); k++) order.add(k);
+        java.util.Collections.sort(order, (x, y) -> labels.get(x).compareToIgnoreCase(labels.get(y)));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(30, 10, 30, 0);
@@ -331,7 +335,7 @@ public class MainActivity extends Activity {
         final Runnable fill = () -> {
             String s = q.getText().toString().trim().toLowerCase();
             idx.clear(); ad.clear();
-            for (int k = 0; k < labels.size(); k++)
+            for (int k : order)
                 if (s.isEmpty() || labels.get(k).toLowerCase().contains(s)) { idx.add(k); ad.add(labels.get(k)); }
             ad.notifyDataSetChanged();
         };

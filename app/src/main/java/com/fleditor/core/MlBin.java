@@ -74,10 +74,17 @@ public final class MlBin extends PesFile {
     public int tableStart() { return start; }
 
     // ---------- GP (Master League points) ----------
-    /** GP is a u16 at this offset of the data area (found by comparing saves before/after editing GP). */
+    /** GP is a 4-byte little-endian value at this offset of the data area (the PC editor caps it at 10000). */
     public static final int OFF_GP = 0x1b82bc;
-    public int gp() { return u16(plain, HDR + OFF_GP); }
-    public void setGp(int v) { p16(plain, HDR + OFF_GP, Math.max(0, Math.min(v, 0xFFFF))); }
+    public long gp() {
+        int o = HDR + OFF_GP;
+        return (plain[o] & 0xFFL) | ((plain[o + 1] & 0xFFL) << 8) | ((plain[o + 2] & 0xFFL) << 16) | ((plain[o + 3] & 0xFFL) << 24);
+    }
+    public void setGp(long v) {
+        v = Math.max(0L, Math.min(v, 0xFFFFFFFFL));
+        int o = HDR + OFF_GP;
+        for (int k = 0; k < 4; k++) plain[o + k] = (byte) (v >>> (8 * k));
+    }
 
     // ---------- clubs ----------
     public static final int FREE_AGENTS = 0xFFFF;

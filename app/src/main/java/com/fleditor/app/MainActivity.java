@@ -43,7 +43,9 @@ public class MainActivity extends Activity {
     private ArrayAdapter<String> adapter;
     private TextView status;
     private EditText search;
-    private Button btnSave;
+    private Button btnSave, btnMy;
+    private int myClubCode = -1;          // club code of the user's own club (remembered)
+    private boolean showMy = false;       // list only my club's squad
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
@@ -61,6 +63,14 @@ public class MainActivity extends Activity {
         for (Button b : new Button[]{bEdit, bMl, bGp, btnSave})
             bar.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(bar);
+
+        LinearLayout bar2 = new LinearLayout(this);
+        btnMy = new Button(this); btnMy.setText("Skuad Klub Saya");
+        Button bPick = new Button(this); bPick.setText("Ganti Klub Saya");
+        for (Button b : new Button[]{btnMy, bPick})
+            bar2.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(bar2);
+        myClubCode = getSharedPreferences("pes", MODE_PRIVATE).getInt("myClubCode", -1);
 
         status = new TextView(this);
         status.setText("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.");
@@ -87,6 +97,8 @@ public class MainActivity extends Activity {
         bMl.setOnClickListener(v -> pick(REQ_ML));
         btnSave.setOnClickListener(v -> save());
         bGp.setOnClickListener(v -> editGp());
+        btnMy.setOnClickListener(v -> toggleMyClub());
+        bPick.setOnClickListener(v -> chooseMyClub());
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
             public void onTextChanged(CharSequence a, int b, int c, int d) {}
@@ -160,6 +172,7 @@ public class MainActivity extends Activity {
         if (edit == null || ml == null) { adapter.notifyDataSetChanged(); return; }
         String q = search.getText().toString().trim().toLowerCase();
         for (int i = 0; i < ml.playerCount() && shown.size() < 300; i++) {
+            if (showMy && (ml.clubNumber(i) == MlBin.FREE_AGENTS || ml.clubCode(i) != myClubCode)) continue;
             String n = playerName(i);
             if (q.isEmpty() || n.toLowerCase().contains(q)) {
                 shown.add(i);
@@ -167,6 +180,75 @@ public class MainActivity extends Activity {
             }
         }
         adapter.notifyDataSetChanged();
+    }
+
+    /** Show only my club's squad (handy for selling players); first use asks which club is mine. */
+    private void toggleMyClub() {
+        if (edit == null || ml == null) { status.setText("Buka EDIT.bin dan file ML dulu."); return; }
+        if (myClubCode < 0) { chooseMyClub(); return; }
+        showMy = !showMy;
+        btnMy.setText(showMy ? "Semua Pemain" : "Skuad Klub Saya");
+        refresh();
+        if (showMy) status.setText("Skuad " + clubNames.get(myClubCode) + ": " + shown.size() + " pemain. Ketuk pemain untuk jual / pinjamkan.");
+        else status.setText(ml.playerCount() + " pemain, slot negosiasi kosong: " + ml.freeNegotiationSlots());
+    }
+
+    private void chooseMyClub() {
+        if (edit == null || ml == null) { status.setText("Buka EDIT.bin dan file ML dulu."); return; }
+        pickClub("Pilih klub kamu", (number, code, name) -> {
+            myClubCode = code;
+            getSharedPreferences("pes", MODE_PRIVATE).edit().putInt("myClubCode", code).apply();
+            showMy = true;
+            btnMy.setText("Semua Pemain");
+            refresh();
+            status.setText("Skuad " + name + ": " + shown.size() + " pemain. Ketuk pemain untuk jual / pinjamkan.");
+        });
+    }
+
+    private interface ClubPick { void picked(int number, int code, String name); }
+
+    /** Searchable club list; calls back with the chosen club. */
+    private void pickClub(String title, final ClubPick cb) {
+        final List<Integer> nums = new ArrayList<>();
+        final List<Integer> codes = new ArrayList<>();
+        final List<String> labels = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) {
+            if (c.getValue() < 1000) continue;             // national teams
+            String n = clubNames.get(c.getValue());
+            if (n == null) continue;
+            nums.add(c.getKey()); codes.add(c.getValue()); labels.add(n + " (" + ml.clubSize(c.getKey()) + ")");
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(30, 10, 30, 0);
+        final EditText q = new EditText(this); q.setHint("Cari klub..."); q.setSingleLine(true);
+        box.addView(q);
+        final ListView lv = new ListView(this);
+        final List<Integer> idx = new ArrayList<>();
+        final ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<String>());
+        lv.setAdapter(ad);
+        box.addView(lv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 700));
+        final Runnable fill = () -> {
+            String s = q.getText().toString().trim().toLowerCase();
+            idx.clear(); ad.clear();
+            for (int k = 0; k < labels.size(); k++)
+                if (s.isEmpty() || labels.get(k).toLowerCase().contains(s)) { idx.add(k); ad.add(labels.get(k)); }
+            ad.notifyDataSetChanged();
+        };
+        fill.run();
+        q.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
+            public void onTextChanged(CharSequence a, int b, int c, int d) {}
+            public void afterTextChanged(Editable e) { fill.run(); }
+        });
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(title).setView(box).setNegativeButton("Batal", null).create();
+        lv.setOnItemClickListener((p, v, pos, id) -> {
+            dlg.dismiss();
+            int k = idx.get(pos);
+            cb.picked(nums.get(k), codes.get(k), clubNames.get(codes.get(k)));
+        });
+        dlg.show();
     }
 
     /** Step 2: choose destination club (searchable list). */
@@ -242,11 +324,11 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(40, 20, 40, 0);
-        final EditText gp = num(box, "GP (0 - 65535)", String.valueOf(ml.gp()));
+        final EditText gp = num(box, "GP (0 - 99999999)", String.valueOf(ml.gp()));
         new AlertDialog.Builder(this).setTitle("Ubah GP").setView(box)
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Set", (d, w) -> {
-                    ml.setGp((int) Math.min(parse(gp), 65535L));
+                    ml.setGp(Math.min(parse(gp), 99999999L));
                     status.setText("GP diubah menjadi " + ml.gp() + ". Tekan Simpan.");
                 }).show();
     }

@@ -1,0 +1,154 @@
+package com.fleditor.core;
+
+/**
+ * PES2013 Master League save (ML01.bin etc). Player table: records of 124 bytes
+ * (ID u32 @0, ability block 44 bytes @0x24 and a second copy @0x50). Names are not stored here:
+ * they come from EDIT.bin via the player ID.
+ */
+public final class MlBin extends PesFile {
+    public static final int REC = 124, OFF_BLOCK = 0x24, OFF_BLOCK2 = 0x50;
+    private final int start, count;
+
+    public static MlBin open(byte[] file) { return new MlBin(decryptFile(file)); }
+
+    private MlBin(byte[] plain) {
+        super(plain);
+        int[] r = findTable();
+        if (r == null) throw new IllegalArgumentException("Tabel pemain tidak ditemukan (bukan save Master League?)");
+        start = r[0]; count = r[1];
+    }
+
+    private boolean ok(int p) {
+        int o = HDR + p;
+        if (p < 0 || o + REC > plain.length) return false;
+        for (int k = 0; k < 44; k++) if (plain[o + OFF_BLOCK + k] != plain[o + OFF_BLOCK2 + k]) return false;
+        return true;
+    }
+
+    private int[] findTable() {
+        int lim = Math.min(plain.length - HDR - REC * 60, 0x40000);
+        for (int p = 0; p < lim; p++) {
+            boolean run = true;
+            for (int k = 0; k < 60 && run; k++) run = ok(p + k * REC);
+            if (!run) continue;
+            while (ok(p - REC)) p -= REC;
+            int n = 0;
+            while (ok(p + n * REC)) n++;
+            return new int[]{p, n};
+        }
+        return null;
+    }
+
+    public int playerCount() { return count; }
+    private int rec(int i) {
+        if (i < 0 || i >= count) throw new IndexOutOfBoundsException("pemain " + i);
+        return HDR + start + i * REC;
+    }
+    public int playerId(int i) {
+        int o = rec(i);
+        return (plain[o] & 0xFF) | ((plain[o + 1] & 0xFF) << 8) | ((plain[o + 2] & 0xFF) << 16) | ((plain[o + 3] & 0xFF) << 24);
+    }
+    public int ability(int i, int off) { return Abilities.get(plain, rec(i) + OFF_BLOCK, off); }
+    /** Writes both copies of the block. */
+    public void setAbility(int i, int off, int v) {
+        Abilities.set(plain, rec(i) + OFF_BLOCK, off, v);
+        Abilities.set(plain, rec(i) + OFF_BLOCK2, off, v);
+    }
+    public int tableStart() { return start; }
+
+    // ---------- clubs ----------
+    public static final int FREE_AGENTS = 0xFFFF;
+    /** club number (0..230, 0xFFFF = no club) of ML player i */
+    public int clubNumber(int i) { return u16(plain, rec(i) + 0x0C); }
+    /** club code (matches the EDIT.bin club "id"); national teams have codes < 1000 */
+    public int clubCode(int i) { return u16(plain, rec(i) + 0x0E); }
+
+    /** club number -> club code, taken from player records */
+    public java.util.TreeMap<Integer, Integer> clubs() {
+        java.util.TreeMap<Integer, Integer> m = new java.util.TreeMap<>();
+        for (int i = 0; i < count; i++) { int n = clubNumber(i); if (n != FREE_AGENTS) m.putIfAbsent(n, clubCode(i)); }
+        return m;
+    }
+
+    public int clubSize(int clubNumber) {
+        int c = 0;
+        for (int i = 0; i < count; i++) if (clubNumber(i) == clubNumber) c++;
+        return c;
+    }
+
+    // ---------- negotiations (transfer / loan) ----------
+    public static final int NEG = 0x50, NEG_COUNT = 1000;
+    private int negStart = -2;
+
+    private int negStart() {
+        if (negStart != -2) return negStart;
+        negStart = -1;
+        int end = plain.length - HDR;
+        for (int e = 0; e + NEG * NEG_COUNT + 4 <= end && negStart < 0; e++) {
+            if (u32(HDR + e + NEG * NEG_COUNT) != NEG_COUNT) continue;
+            boolean ok = true;
+            for (int k = 0; k < NEG_COUNT && ok; k++) ok = negValid(e + k * NEG);
+            if (ok) negStart = e;
+        }
+        return negStart;
+    }
+
+    private boolean negValid(int e) { return (plain[HDR + e + 2] & 0xF8) == 0xE0 && plain[HDR + e + 3] == 0x38; }
+    private int u32(int o) {
+        return (plain[o] & 0xFF) | ((plain[o + 1] & 0xFF) << 8) | ((plain[o + 2] & 0xFF) << 16) | ((plain[o + 3] & 0xFF) << 24);
+    }
+    private void p32(int o, int v) { for (int k = 0; k < 4; k++) plain[o + k] = (byte) (v >>> (8 * k)); }
+
+    private boolean negFree(int e) { return plain[HDR + e + 1] == 0 && u32(HDR + e + 4) == -1; }
+
+    public boolean hasNegotiationTable() { return negStart() >= 0; }
+
+    public int freeNegotiationSlots() {
+        int s = negStart(), n = 0;
+        if (s < 0) return 0;
+        for (int k = 0; k < NEG_COUNT; k++) if (negFree(s + k * NEG)) n++;
+        return n;
+    }
+
+    /** One negotiation (transfer or loan) as shown in the game's transfer screen. */
+    public static final class Nego { public int slot, player, destClub, years; public boolean loan; public long fee, salary; }
+
+    public java.util.List<Nego> negotiations() {
+        java.util.List<Nego> r = new java.util.ArrayList<>();
+        int s = negStart();
+        if (s < 0) return r;
+        for (int k = 0; k < NEG_COUNT; k++) {
+            int e = s + k * NEG;
+            if (negFree(e)) continue;
+            Nego n = new Nego();
+            n.slot = k; n.player = u16(plain, HDR + e + 4); n.destClub = u16(plain, HDR + e + 6);
+            n.loan = (plain[HDR + e + 2] & 4) != 0;
+            n.fee = (u32(HDR + e + 8) & 0xFFFFFFFFL) / 100; n.salary = (u32(HDR + e + 0x18) & 0xFFFFFFFFL) / 100;
+            n.years = plain[HDR + e + 0x30] & 0xFF;
+            r.add(n);
+        }
+        return r;
+    }
+
+    /**
+     * Adds a negotiation with status "I Will Approve" (the same entry the original editor writes).
+     * fee and salary are in pounds (stored x100). Returns slot index, or -1 if the table is full/missing.
+     */
+    public int addNegotiation(int player, int destClub, boolean loan, long fee, long salary, int years) {
+        int s = negStart();
+        if (s < 0) return -1;
+        for (int k = 0; k < NEG_COUNT; k++) {
+            int e = s + k * NEG, o = HDR + e;
+            if (!negFree(e)) continue;
+            plain[o + 1] = 0x30;
+            plain[o + 2] = (byte) (loan ? 0xE4 : 0xE0);
+            p16(plain, o + 4, player);
+            p16(plain, o + 6, destClub);
+            p32(o + 8, (int) Math.min(fee * 100, 0xFFFFFFFFL));
+            p32(o + 0x18, (int) Math.min(salary * 100, 0xFFFFFFFFL));
+            plain[o + 0x30] = (byte) Math.max(1, Math.min(years, 5));
+            return k;
+        }
+        return -1;
+    }
+}

@@ -18,27 +18,39 @@ public final class MlBin extends PesFile {
         start = r[0]; count = r[1];
     }
 
-    private boolean ok(int p) {
+    /**
+     * strict: both ability copies identical (fresh save, the original check).
+     * relaxed: copies only mostly equal (they drift apart once seasons are played); extra sanity checks
+     * on club number and player ID (while locating the table) keep other data (zero-filled or text areas) from being mistaken for it.
+     */
+    private boolean ok(int p, boolean strict, boolean checkId) {
         int o = HDR + p;
         if (p < 0 || o + REC > plain.length) return false;
-        // the two ability copies are identical in a fresh save but drift apart after seasons are played
-        // (training/aging), so only require that most of the bytes match, plus a sane club number
         int eq = 0;
         for (int k = 0; k < 44; k++) if (plain[o + OFF_BLOCK + k] == plain[o + OFF_BLOCK2 + k]) eq++;
+        if (strict) return eq == 44;
         if (eq < 20) return false;
         int cn = u16(plain, o + 0x0C);
-        return cn <= 230 || cn == FREE_AGENTS;
+        if (cn > 230 && cn != FREE_AGENTS) return false;
+        if (!checkId) return true;
+        long id = u16(plain, o) | ((long) u16(plain, o + 2) << 16);
+        return id >= 1 && id <= 0xFFFFFFL;
     }
 
     private int[] findTable() {
+        int[] r = scan(true);
+        return r != null ? r : scan(false);
+    }
+
+    private int[] scan(boolean strict) {
         int lim = Math.min(plain.length - HDR - REC * 60, 0x40000);
         for (int p = 0; p < lim; p++) {
             boolean run = true;
-            for (int k = 0; k < 60 && run; k++) run = ok(p + k * REC);
+            for (int k = 0; k < 60 && run; k++) run = ok(p + k * REC, strict, true);
             if (!run) continue;
-            while (ok(p - REC)) p -= REC;
+            while (ok(p - REC, strict, false)) p -= REC;   // extend without the ID check: edge records (dummy, special) have odd IDs
             int n = 0;
-            while (ok(p + n * REC)) n++;
+            while (ok(p + n * REC, strict, false)) n++;
             return new int[]{p, n};
         }
         return null;

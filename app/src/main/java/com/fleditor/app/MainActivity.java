@@ -57,7 +57,8 @@ public class MainActivity extends Activity {
         Button bMl = new Button(this); bMl.setText("2. Buka ML");
         btnSave = new Button(this); btnSave.setText("3. Simpan");
         btnSave.setEnabled(false);
-        for (Button b : new Button[]{bEdit, bMl, btnSave})
+        Button bGp = new Button(this); bGp.setText("GP");
+        for (Button b : new Button[]{bEdit, bMl, bGp, btnSave})
             bar.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(bar);
 
@@ -85,6 +86,7 @@ public class MainActivity extends Activity {
         bEdit.setOnClickListener(v -> pick(REQ_EDIT));
         bMl.setOnClickListener(v -> pick(REQ_ML));
         btnSave.setOnClickListener(v -> save());
+        bGp.setOnClickListener(v -> editGp());
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
             public void onTextChanged(CharSequence a, int b, int c, int d) {}
@@ -231,6 +233,21 @@ public class MainActivity extends Activity {
                     status.setText(slot < 0 ? "Slot negosiasi penuh"
                             : "Negosiasi dibuat (status: Saya Setujui). Tekan Simpan, lalu setujui di game. Slot kosong: "
                             + ml.freeNegotiationSlots());
+                }).show();
+    }
+
+    /** Edit GP (Master League points) of the loaded ML save. */
+    private void editGp() {
+        if (ml == null) { status.setText("Buka file ML dulu."); return; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 20, 40, 0);
+        final EditText gp = num(box, "GP (0 - 65535)", String.valueOf(ml.gp()));
+        new AlertDialog.Builder(this).setTitle("Ubah GP").setView(box)
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Set", (d, w) -> {
+                    ml.setGp((int) Math.min(parse(gp), 65535L));
+                    status.setText("GP diubah menjadi " + ml.gp() + ". Tekan Simpan.");
                 }).show();
     }
 

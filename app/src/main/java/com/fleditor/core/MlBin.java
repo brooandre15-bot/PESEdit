@@ -73,6 +73,12 @@ public final class MlBin extends PesFile {
     }
     public int tableStart() { return start; }
 
+    // ---------- GP (Master League points) ----------
+    /** GP is a u16 at this offset of the data area (found by comparing saves before/after editing GP). */
+    public static final int OFF_GP = 0x1b82bc;
+    public int gp() { return u16(plain, HDR + OFF_GP); }
+    public void setGp(int v) { p16(plain, HDR + OFF_GP, Math.max(0, Math.min(v, 0xFFFF))); }
+
     // ---------- clubs ----------
     public static final int FREE_AGENTS = 0xFFFF;
     /** club number (0..230, 0xFFFF = no club) of ML player i */

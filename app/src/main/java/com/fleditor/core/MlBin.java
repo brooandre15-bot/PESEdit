@@ -21,8 +21,13 @@ public final class MlBin extends PesFile {
     private boolean ok(int p) {
         int o = HDR + p;
         if (p < 0 || o + REC > plain.length) return false;
-        for (int k = 0; k < 44; k++) if (plain[o + OFF_BLOCK + k] != plain[o + OFF_BLOCK2 + k]) return false;
-        return true;
+        // the two ability copies are identical in a fresh save but drift apart after seasons are played
+        // (training/aging), so only require that most of the bytes match, plus a sane club number
+        int eq = 0;
+        for (int k = 0; k < 44; k++) if (plain[o + OFF_BLOCK + k] == plain[o + OFF_BLOCK2 + k]) eq++;
+        if (eq < 20) return false;
+        int cn = u16(plain, o + 0x0C);
+        return cn <= 230 || cn == FREE_AGENTS;
     }
 
     private int[] findTable() {
@@ -86,9 +91,11 @@ public final class MlBin extends PesFile {
         int end = plain.length - HDR;
         for (int e = 0; e + NEG * NEG_COUNT + 4 <= end && negStart < 0; e++) {
             if (u32(HDR + e + NEG * NEG_COUNT) != NEG_COUNT) continue;
-            boolean ok = true;
-            for (int k = 0; k < NEG_COUNT && ok; k++) ok = negValid(e + k * NEG);
-            if (ok) negStart = e;
+            // free slots all look the same, but slots already used by the game (offers, loans in progress)
+            // carry other status bytes, so only require that most of the 1000 entries look valid
+            int good = 0;
+            for (int k = 0; k < NEG_COUNT; k++) if (negValid(e + k * NEG)) good++;
+            if (good >= NEG_COUNT * 8 / 10) negStart = e;
         }
         return negStart;
     }

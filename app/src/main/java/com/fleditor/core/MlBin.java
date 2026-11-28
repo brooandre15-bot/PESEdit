@@ -9,10 +9,10 @@ public final class MlBin extends PesFile {
     public static final int REC = 124, OFF_BLOCK = 0x24, OFF_BLOCK2 = 0x50;
     private final int start, count;
 
-    public static MlBin open(byte[] file) { return new MlBin(decryptFile(file)); }
+    public static MlBin open(byte[] file) { return new MlBin(load(file), !isPlain(file)); }
 
-    private MlBin(byte[] plain) {
-        super(plain);
+    private MlBin(byte[] plain, boolean encrypted) {
+        super(plain, encrypted);
         int[] r = findTable();
         if (r == null) throw new IllegalArgumentException("Tabel pemain tidak ditemukan (bukan save Master League?)");
         start = r[0]; count = r[1];

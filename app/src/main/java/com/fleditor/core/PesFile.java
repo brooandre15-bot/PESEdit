@@ -7,7 +7,16 @@ public abstract class PesFile {
     public static final int HDR = 0x308;
     protected final byte[] plain;
 
-    protected PesFile(byte[] plain) { this.plain = plain; }
+    protected final boolean encrypted;   // false when the file on disk is already plain (decrypted)
+
+    protected PesFile(byte[] plain, boolean encrypted) { this.plain = plain; this.encrypted = encrypted; }
+
+    /** true when the file is already decrypted (valid CRCs without any decryption) */
+    protected static boolean isPlain(byte[] f) {
+        return f.length >= HDR + 128 && u16(f, 0x304) == crc16(f, HDR, f.length - HDR) && u16(f, 0x306) == crc16(f, 0, 0x306);
+    }
+
+    protected static byte[] load(byte[] file) { return isPlain(file) ? file.clone() : decryptFile(file); }
 
     // ---------- crypto ----------
     private static byte[] stream(int seed, int n) {
@@ -64,6 +73,7 @@ public abstract class PesFile {
         for (int i = 0; i < 4; i++) b[0x310 + i] = (byte) (v >>> (8 * i));
         p16(b, 0x304, crc16(b, HDR, b.length - HDR));
         p16(b, 0x306, crc16(b, 0, 0x306));
+        if (!encrypted) return b;
         byte[] ks = stream(u16(b, 0x304) ^ u16(b, 0x306), b.length - HDR);
         for (int i = 0; i < ks.length; i++) b[HDR + i] ^= ks[i];
         ks = stream(u16(b, 0x306), 0x302);

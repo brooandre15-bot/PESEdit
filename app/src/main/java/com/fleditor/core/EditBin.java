@@ -24,10 +24,10 @@ public final class EditBin extends PesFile {
 
     private int playerCount;
 
-    public static EditBin open(byte[] file) { return new EditBin(decryptFile(file)); }
+    public static EditBin open(byte[] file) { return new EditBin(load(file), !isPlain(file)); }
 
-    private EditBin(byte[] plain) {
-        super(plain);
+    private EditBin(byte[] plain, boolean encrypted) {
+        super(plain, encrypted);
         this.playerCount = detectPlayerCount();
     }
 

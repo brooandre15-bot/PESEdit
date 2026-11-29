@@ -50,10 +50,12 @@ public class MainActivity extends Activity {
     private ArrayAdapter<String> adapter;
     private TextView status, subtitle, emptyView;
     private EditText search;
-    private Button btnSave, btnMy, bEdit, bMl, bGp, bPick, bLang;
+    private Button btnSave, btnMy, bEdit, bMl, bGp, bPick, bLang, btnTargets;
     private boolean en = false;           // English UI (default: follows phone language, switchable)
     private int myClubCode = -1;          // club code of the user's own club (remembered)
     private boolean showMy = false;       // list only my club's squad
+    private boolean showTargets = false;  // list only the wish-list (players I want to buy)
+    private final java.util.Set<Integer> targets = new java.util.HashSet<>();   // wish-list: player IDs (same ID in EDIT.bin and ML)
 
     // ---- look & feel (dark, football-green accent) ----
     private static final int BG = 0xFF0B0F14, CARD = 0xFF151B23, CARD_P = 0xFF1E2733;
@@ -104,13 +106,17 @@ public class MainActivity extends Activity {
         btnSave = new Button(this); btnSave.setEnabled(false);
         bGp = new Button(this); bGp.setText("GP");
         btnMy = new Button(this); bPick = new Button(this);
+        btnTargets = new Button(this);
         styleButton(bEdit, BTN, BTN_P); styleButton(bMl, BTN, BTN_P); styleButton(btnSave, SAVE, SAVE_P);
         styleButton(bGp, BTN, BTN_P); styleButton(btnMy, BTN, BTN_P); styleButton(bPick, BTN, BTN_P);
+        styleButton(btnTargets, BTN, BTN_P);
         LinearLayout buttons = card();
         buttons.addView(buttonRow(bEdit, bMl, btnSave));
         buttons.addView(buttonRow(bGp, btnMy, bPick));
+        buttons.addView(buttonRow(btnTargets));
         root.addView(buttons, topMargin(12));
         myClubCode = getSharedPreferences("pes", MODE_PRIVATE).getInt("myClubCode", -1);
+        loadTargets();
 
         status = new TextView(this);
         status.setTextColor(SUB);
@@ -153,6 +159,7 @@ public class MainActivity extends Activity {
         btnSave.setOnClickListener(v -> save());
         bGp.setOnClickListener(v -> editGp());
         btnMy.setOnClickListener(v -> toggleMyClub());
+        btnTargets.setOnClickListener(v -> toggleTargets());
         bPick.setOnClickListener(v -> chooseMyClub());
         bLang.setOnClickListener(v -> {
             en = !en;
@@ -165,6 +172,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { refresh(); }
         });
         list.setOnItemClickListener((p, v, pos, id) -> chooseClub(shown.get(pos)));
+        list.setOnItemLongClickListener((p, v, pos, id) -> { toggleTarget(shown.get(pos)); return true; });
         applyLanguage();
     }
 
@@ -241,9 +249,13 @@ public class MainActivity extends Activity {
     }
 
     private void updateEmptyText() {
-        emptyView.setText(edit == null || ml == null
-                ? tr("Buka EDIT.bin dan file ML\nuntuk memulai", "Open EDIT.bin and the ML file\nto get started")
-                : tr("Tidak ada pemain yang cocok", "No matching players"));
+        if (edit == null || ml == null)
+            emptyView.setText(tr("Buka EDIT.bin dan file ML\nuntuk memulai", "Open EDIT.bin and the ML file\nto get started"));
+        else if (showTargets && targets.isEmpty())
+            emptyView.setText(tr("Belum ada pemain incaran.\nTahan lama pemain di daftar untuk menandai ★",
+                    "No target players yet.\nLong-press a player in the list to mark ★"));
+        else
+            emptyView.setText(tr("Tidak ada pemain yang cocok", "No matching players"));
     }
 
     /** One player per card: club badge, name, club, chevron. Items are "NAME  —  CLUB" strings. */
@@ -287,7 +299,7 @@ public class MainActivity extends Activity {
                 chevron.setTextSize(22);
                 card.addView(chevron);
                 outer.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                outer.setTag(new TextView[]{badge, name, club});
+                outer.setTag(new TextView[]{badge, name, club, chevron});
             } else {
                 outer = (LinearLayout) convert;
             }
@@ -300,6 +312,9 @@ public class MainActivity extends Activity {
             tv[2].setText(c);
             tv[0].setText(c.isEmpty() ? "?" : c.substring(0, 1).toUpperCase());
             tv[0].setBackground(oval(PALETTE[(c.hashCode() & 0x7fffffff) % PALETTE.length]));
+            boolean star = ml != null && pos < shown.size() && targets.contains(ml.playerId(shown.get(pos)));
+            tv[3].setText(star ? "★" : "›");
+            tv[3].setTextColor(star ? 0xFFF1C40F : HINT);
             return outer;
         }
     }
@@ -317,10 +332,56 @@ public class MainActivity extends Activity {
         return m;
     }
 
+    // ---------- wish-list ("incaran") ----------
+    private void loadTargets() {
+        targets.clear();
+        String raw = getSharedPreferences("pes", MODE_PRIVATE).getString("targets", "");
+        if (raw == null || raw.isEmpty()) return;
+        for (String t : raw.split(",")) {
+            try { targets.add(Integer.parseInt(t.trim())); } catch (NumberFormatException ignored) { }
+        }
+    }
+
+    private void saveTargets() {
+        StringBuilder sb = new StringBuilder();
+        for (int id : targets) { if (sb.length() > 0) sb.append(','); sb.append(id); }
+        getSharedPreferences("pes", MODE_PRIVATE).edit().putString("targets", sb.toString()).apply();
+    }
+
+    private void updateTargetsBtn() {
+        btnTargets.setText(showTargets ? tr("Semua Pemain", "All Players") : tr("★ Pemain Incaran", "★ Target Players") + " (" + targets.size() + ")");
+        styleButton(btnTargets, showTargets ? OK : BTN, showTargets ? OK_P : BTN_P);
+    }
+
+    /** Long-press on a player: add / remove from the wish-list. */
+    private void toggleTarget(int mi) {
+        int id = ml.playerId(mi);
+        boolean added = targets.add(id);
+        if (!added) targets.remove(id);
+        saveTargets();
+        updateTargetsBtn();
+        if (showTargets) refresh(); else adapter.notifyDataSetChanged();
+        status.setText((added ? "★ " + tr("Ditambahkan ke incaran: ", "Added to targets: ") : tr("Dihapus dari incaran: ", "Removed from targets: "))
+                + playerName(mi) + " (" + targets.size() + ")");
+    }
+
+    private void toggleTargets() {
+        if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
+        showTargets = !showTargets;
+        if (showTargets) { showMy = false; updateMyBtn(); }
+        updateTargetsBtn();
+        refresh();
+        if (showTargets)
+            status.setText("★ " + tr("Pemain incaran: ", "Target players: ") + shown.size()
+                    + tr(". Ketuk untuk beli / transfer, tahan lama untuk hapus.", ". Tap to buy / transfer, long-press to remove."));
+        else
+            status.setText(ml.playerCount() + tr(" pemain, slot negosiasi kosong: ", " players, free negotiation slots: ") + ml.freeNegotiationSlots());
+    }
+
     private String squadMsg() {
         String cn = clubNames.get(myClubCode);
         return tr("Skuad ", "Squad ") + (cn == null ? tr("klub kode ", "club code ") + myClubCode : cn) + ": " + shown.size()
-                + tr(" pemain. Ketuk pemain untuk jual / pinjamkan.", " players. Tap a player to sell / loan out.");
+                + tr(" pemain. Ketuk untuk jual / pinjamkan, tahan lama untuk tandai ★ incaran.", " players. Tap to sell / loan out, long-press to mark a ★ target.");
     }
 
     private void applyLanguage() {
@@ -331,6 +392,7 @@ public class MainActivity extends Activity {
         bLang.setText(en ? "EN" : "ID");
         subtitle.setText(tr("Editor transfer & GP", "Transfer & GP editor"));
         updateMyBtn();
+        updateTargetsBtn();
         updateFileButtons();
         updateEmptyText();
         search.setHint(tr("Cari nama pemain...", "Search player name..."));
@@ -420,6 +482,7 @@ public class MainActivity extends Activity {
         String q = search.getText().toString().trim().toLowerCase();
         for (int i = 0; i < ml.playerCount() && shown.size() < 300; i++) {
             if (showMy && (ml.clubNumber(i) == MlBin.FREE_AGENTS || ml.clubCode(i) != myClubCode)) continue;
+            if (showTargets && !targets.contains(ml.playerId(i))) continue;
             String n = playerName(i);
             if (q.isEmpty() || n.toLowerCase().contains(q)) {
                 shown.add(i);
@@ -435,6 +498,7 @@ public class MainActivity extends Activity {
         if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
         if (!myClubValid()) { chooseMyClub(); return; }
         showMy = !showMy;
+        if (showMy) { showTargets = false; updateTargetsBtn(); }
         updateMyBtn();
         refresh();
         if (showMy) status.setText(squadMsg());
@@ -447,6 +511,8 @@ public class MainActivity extends Activity {
             myClubCode = code;
             getSharedPreferences("pes", MODE_PRIVATE).edit().putInt("myClubCode", code).apply();
             showMy = true;
+            showTargets = false;
+            updateTargetsBtn();
             updateMyBtn();
             refresh();
             status.setText(squadMsg());
@@ -513,6 +579,17 @@ public class MainActivity extends Activity {
         final List<Integer> order = new ArrayList<>();     // alphabetical order of the clubs
         for (int k = 0; k < labels.size(); k++) order.add(k);
         java.util.Collections.sort(order, (x, y) -> labels.get(x).compareToIgnoreCase(labels.get(y)));
+        if (myClubValid()) {            // my club first: handy when buying a target player
+            int myNum = -1;
+            for (Map.Entry<Integer, Integer> c : ml.clubs().entrySet()) if (c.getValue() == myClubCode) myNum = c.getKey();
+            for (int k = 0; k < nums.size(); k++)
+                if (nums.get(k) == myNum) {
+                    order.remove(Integer.valueOf(k));
+                    order.add(0, k);
+                    labels.set(k, tr("[Klub saya] ", "[My club] ") + labels.get(k));
+                    break;
+                }
+        }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(30, 10, 30, 0);
@@ -556,18 +633,21 @@ public class MainActivity extends Activity {
         RadioButton rl = new RadioButton(this); rl.setText(tr("Pinjam", "Loan")); rl.setId(1002);
         rg.addView(rt); rg.addView(rl); rg.check(1001);
         box.addView(rg);
-        final EditText fee = num(box, tr("Biaya transfer (£)", "Transfer fee (£)"), "0");
-        final EditText sal = num(box, tr("Gaji (£)", "Salary (£)"), "0");
+        final EditText fee = num(box, tr("Biaya transfer (£, maks 21.474.836)", "Transfer fee (£, max 21,474,836)"), "0");
+        final EditText sal = num(box, tr("Gaji (£, maks 21.474.836)", "Salary (£, max 21,474,836)"), "0");
         final EditText yrs = num(box, tr("Lama kontrak (1-5 tahun)", "Contract length (1-5 years)"), "5");
         new AlertDialog.Builder(this).setTitle(playerName(mi) + " → " + destName).setView(box)
                 .setNegativeButton(tr("Batal", "Cancel"), null)
                 .setPositiveButton(tr("Buat", "Create"), (d, w) -> {
+                    long f = parse(fee), sl = parse(sal);
+                    boolean capped = f > MlBin.MAX_MONEY || sl > MlBin.MAX_MONEY;
                     int slot = ml.addNegotiation(mi, destClub, rg.getCheckedRadioButtonId() == 1002,
-                            parse(fee), parse(sal), (int) parse(yrs));
+                            f, sl, (int) parse(yrs));
                     status.setText(slot < 0 ? tr("Slot negosiasi penuh", "Negotiation slots full")
                             : tr("Negosiasi dibuat (status: Saya Setujui). Tekan Simpan, lalu setujui di game. Slot kosong: ",
                                  "Negotiation created (status: I Will Approve). Press Save, then approve it in the game. Free slots: ")
-                            + ml.freeNegotiationSlots());
+                            + ml.freeNegotiationSlots()
+                            + (capped && slot >= 0 ? tr(" (nominal dibatasi ke 21.474.836)", " (amount capped to 21,474,836)") : ""));
                 }).show();
     }
 

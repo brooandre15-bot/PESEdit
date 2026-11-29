@@ -178,6 +178,9 @@ public final class MlBin extends PesFile {
      * Adds a negotiation with status "I Will Approve" (the same entry the original editor writes).
      * fee and salary are in pounds (stored x100). Returns slot index, or -1 if the table is full/missing.
      */
+    /** Highest fee/salary in pounds: stored x100 in a signed 32-bit field (anything above shows as $0 in the game). */
+    public static final long MAX_MONEY = 21474836L;
+
     public int addNegotiation(int player, int destClub, boolean loan, long fee, long salary, int years) {
         int s = negStart();
         if (s < 0) return -1;
@@ -188,8 +191,8 @@ public final class MlBin extends PesFile {
             plain[o + 2] = (byte) (loan ? 0xE4 : 0xE0);
             p16(plain, o + 4, player);
             p16(plain, o + 6, destClub);
-            p32(o + 8, (int) Math.min(fee * 100, 0xFFFFFFFFL));
-            p32(o + 0x18, (int) Math.min(salary * 100, 0xFFFFFFFFL));
+            p32(o + 8, (int) (Math.max(0L, Math.min(fee, MAX_MONEY)) * 100));
+            p32(o + 0x18, (int) (Math.max(0L, Math.min(salary, MAX_MONEY)) * 100));
             plain[o + 0x30] = (byte) Math.max(1, Math.min(years, 5));
             return k;
         }

@@ -3,16 +3,23 @@ package com.fleditor.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.RadioButton;
@@ -41,61 +48,104 @@ public class MainActivity extends Activity {
     private TreeMap<Integer, String> clubNames;           // club code -> name
     private final List<Integer> shown = new ArrayList<>();
     private ArrayAdapter<String> adapter;
-    private TextView status;
+    private TextView status, subtitle, emptyView;
     private EditText search;
     private Button btnSave, btnMy, bEdit, bMl, bGp, bPick, bLang;
     private boolean en = false;           // English UI (default: follows phone language, switchable)
     private int myClubCode = -1;          // club code of the user's own club (remembered)
     private boolean showMy = false;       // list only my club's squad
 
+    // ---- look & feel (dark, football-green accent) ----
+    private static final int BG = 0xFF0B0F14, CARD = 0xFF151B23, CARD_P = 0xFF1E2733;
+    private static final int TEXT = 0xFFE6EDF3, SUB = 0xFF8B9BB0, HINT = 0xFF6B7684;
+    private static final int BTN = 0xFF232D3B, BTN_P = 0xFF2E3B4E;
+    private static final int OK = 0xFF1F7A4D, OK_P = 0xFF27965F, SAVE = 0xFF1FA463, SAVE_P = 0xFF27BF74, OFF = 0xFF2A2F36;
+    private static final int[] PALETTE = {0xFF2E86DE, 0xFFE17055, 0xFF8E44AD, 0xFF16A085, 0xFFD35400, 0xFFC0392B, 0xFF2C3E50, 0xFF27AE60};
+
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
         String lang = getSharedPreferences("pes", MODE_PRIVATE).getString("lang", null);
         if (lang != null) en = lang.equals("en");
         else { String dl = java.util.Locale.getDefault().getLanguage(); en = !(dl.equals("in") || dl.equals("id")); }
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        if (getActionBar() != null) getActionBar().hide();
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
-        root.setBackgroundColor(0xFF000000);
+        root.setPadding(dp(14), dp(14), dp(14), dp(10));
+        root.setBackgroundColor(BG);
 
-        LinearLayout bar = new LinearLayout(this);
-        bEdit = new Button(this);
-        bMl = new Button(this);
-        btnSave = new Button(this); btnSave.setText("3. Simpan");
-        btnSave.setEnabled(false);
-        bGp = new Button(this); bGp.setText("GP");
-        for (Button b : new Button[]{bEdit, bMl, bGp, btnSave})
-            bar.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        root.addView(bar);
-
-        LinearLayout bar2 = new LinearLayout(this);
-        btnMy = new Button(this); btnMy.setText("Skuad Klub Saya");
-        bPick = new Button(this);
+        // header: app name + language pill
         bLang = new Button(this);
-        for (Button b : new Button[]{btnMy, bPick, bLang})
-            bar2.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        root.addView(bar2);
+        styleButton(bLang, BTN, BTN_P);
+        bLang.setTextSize(12);
+        bLang.setPadding(dp(16), dp(7), dp(16), dp(7));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(getTitle());
+        title.setTextColor(TEXT);
+        title.setTextSize(22);
+        title.setTypeface(null, Typeface.BOLD);
+        subtitle = new TextView(this);
+        subtitle.setTextColor(SUB);
+        subtitle.setTextSize(12);
+        titles.addView(title);
+        titles.addView(subtitle);
+        header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        header.addView(bLang, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(header);
+
+        // action buttons
+        bEdit = new Button(this); bMl = new Button(this);
+        btnSave = new Button(this); btnSave.setEnabled(false);
+        bGp = new Button(this); bGp.setText("GP");
+        btnMy = new Button(this); bPick = new Button(this);
+        styleButton(bEdit, BTN, BTN_P); styleButton(bMl, BTN, BTN_P); styleButton(btnSave, SAVE, SAVE_P);
+        styleButton(bGp, BTN, BTN_P); styleButton(btnMy, BTN, BTN_P); styleButton(bPick, BTN, BTN_P);
+        LinearLayout buttons = card();
+        buttons.addView(buttonRow(bEdit, bMl, btnSave));
+        buttons.addView(buttonRow(bGp, btnMy, bPick));
+        root.addView(buttons, topMargin(12));
         myClubCode = getSharedPreferences("pes", MODE_PRIVATE).getInt("myClubCode", -1);
 
         status = new TextView(this);
-        status.setText("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.");
-        status.setTextColor(0xFFCCCCCC);
-        root.addView(status);
+        status.setTextColor(SUB);
+        status.setTextSize(13);
+        status.setBackground(shape(CARD, 12));
+        status.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(status, topMargin(10));
 
         search = new EditText(this);
-        search.setHint("Cari nama pemain...");
         search.setSingleLine(true);
-        search.setTextColor(0xFFFFFFFF);
-        search.setHintTextColor(0x99FFFFFF);
-        root.addView(search);
+        search.setTextColor(TEXT);
+        search.setHintTextColor(HINT);
+        search.setTextSize(15);
+        search.setBackground(shape(CARD, 12));
+        search.setPadding(dp(14), dp(12), dp(14), dp(12));
+        root.addView(search, topMargin(10));
 
         ListView list = new ListView(this);
-        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<String>());
+        adapter = new RowAdapter();
         list.setAdapter(adapter);
+        list.setDivider(null);
+        list.setDividerHeight(0);
         list.setCacheColorHint(0);
-        list.setDivider(new ColorDrawable(0x33FFFFFF));
-        list.setDividerHeight(1);
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        list.setSelector(new ColorDrawable(0x00000000));
+        emptyView = new TextView(this);
+        emptyView.setTextColor(HINT);
+        emptyView.setTextSize(15);
+        emptyView.setGravity(Gravity.CENTER);
+        FrameLayout listBox = new FrameLayout(this);
+        listBox.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        listBox.addView(emptyView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        list.setEmptyView(emptyView);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        listLp.topMargin = dp(10);
+        root.addView(listBox, listLp);
         setContentView(root);
 
         bEdit.setOnClickListener(v -> pick(REQ_EDIT));
@@ -116,6 +166,142 @@ public class MainActivity extends Activity {
         });
         list.setOnItemClickListener((p, v, pos, id) -> chooseClub(shown.get(pos)));
         applyLanguage();
+    }
+
+    // ---------- UI helpers ----------
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private GradientDrawable shape(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
+    /** Rounded background that darkens when pressed and greys out when disabled. */
+    private StateListDrawable pressable(int normal, int pressed, int radiusDp) {
+        StateListDrawable sl = new StateListDrawable();
+        sl.addState(new int[]{-android.R.attr.state_enabled}, shape(OFF, radiusDp));
+        sl.addState(new int[]{android.R.attr.state_pressed}, shape(pressed, radiusDp));
+        sl.addState(new int[]{}, shape(normal, radiusDp));
+        return sl;
+    }
+
+    private void styleButton(Button b, int normal, int pressed) {
+        b.setBackground(pressable(normal, pressed, 12));
+        b.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{HINT, 0xFFFFFFFF}));
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setPadding(dp(8), dp(13), dp(8), dp(13));
+        b.setStateListAnimator(null);
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(shape(CARD, 16));
+        c.setPadding(dp(6), dp(6), dp(6), dp(6));
+        return c;
+    }
+
+    private LinearLayout buttonRow(Button... bs) {
+        LinearLayout r = new LinearLayout(this);
+        for (Button b : bs) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            r.addView(b, lp);
+        }
+        return r;
+    }
+
+    private LinearLayout.LayoutParams topMargin(int dpValue) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(dpValue);
+        return lp;
+    }
+
+    /** Green when EDIT.bin / ML are loaded, so it is clear what has been opened. */
+    private void updateFileButtons() {
+        styleButton(bEdit, edit != null ? OK : BTN, edit != null ? OK_P : BTN_P);
+        styleButton(bMl, ml != null ? OK : BTN, ml != null ? OK_P : BTN_P);
+    }
+
+    /** "My Club Squad" button: text + highlighted while the squad filter is on. */
+    private void updateMyBtn() {
+        btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
+        styleButton(btnMy, showMy ? OK : BTN, showMy ? OK_P : BTN_P);
+    }
+
+    private void updateEmptyText() {
+        emptyView.setText(edit == null || ml == null
+                ? tr("Buka EDIT.bin dan file ML\nuntuk memulai", "Open EDIT.bin and the ML file\nto get started")
+                : tr("Tidak ada pemain yang cocok", "No matching players"));
+    }
+
+    /** One player per card: club badge, name, club, chevron. Items are "NAME  —  CLUB" strings. */
+    private class RowAdapter extends ArrayAdapter<String> {
+        RowAdapter() { super(MainActivity.this, 0, new ArrayList<String>()); }
+
+        @Override public View getView(int pos, View convert, ViewGroup parent) {
+            LinearLayout outer;
+            if (convert == null) {
+                outer = new LinearLayout(MainActivity.this);
+                outer.setPadding(0, 0, 0, dp(8));
+                LinearLayout card = new LinearLayout(MainActivity.this);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setBackground(pressable(CARD, CARD_P, 14));
+                card.setPadding(dp(12), dp(10), dp(14), dp(10));
+                TextView badge = new TextView(MainActivity.this);
+                badge.setGravity(Gravity.CENTER);
+                badge.setTextColor(0xFFFFFFFF);
+                badge.setTextSize(15);
+                badge.setTypeface(null, Typeface.BOLD);
+                card.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                LinearLayout texts = new LinearLayout(MainActivity.this);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                TextView name = new TextView(MainActivity.this);
+                name.setTextColor(TEXT);
+                name.setTextSize(16);
+                name.setTypeface(null, Typeface.BOLD);
+                name.setSingleLine(true);
+                TextView club = new TextView(MainActivity.this);
+                club.setTextColor(SUB);
+                club.setTextSize(13);
+                club.setSingleLine(true);
+                texts.addView(name);
+                texts.addView(club);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                tlp.leftMargin = dp(12);
+                card.addView(texts, tlp);
+                TextView chevron = new TextView(MainActivity.this);
+                chevron.setText("›");
+                chevron.setTextColor(HINT);
+                chevron.setTextSize(22);
+                card.addView(chevron);
+                outer.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                outer.setTag(new TextView[]{badge, name, club});
+            } else {
+                outer = (LinearLayout) convert;
+            }
+            TextView[] tv = (TextView[]) outer.getTag();
+            String item = getItem(pos);
+            int cut = item.indexOf("  —  ");
+            String n = cut < 0 ? item : item.substring(0, cut);
+            String c = cut < 0 ? "" : item.substring(cut + 5);
+            tv[1].setText(n);
+            tv[2].setText(c);
+            tv[0].setText(c.isEmpty() ? "?" : c.substring(0, 1).toUpperCase());
+            tv[0].setBackground(oval(PALETTE[(c.hashCode() & 0x7fffffff) % PALETTE.length]));
+            return outer;
+        }
     }
 
     private String tr(String id, String english) { return en ? english : id; }
@@ -142,8 +328,11 @@ public class MainActivity extends Activity {
         bMl.setText(tr("2. Buka ML", "2. Open ML"));
         btnSave.setText(tr("3. Simpan", "3. Save"));
         bPick.setText(tr("Ganti Klub Saya", "Change My Club"));
-        bLang.setText(en ? "Language: English" : "Bahasa: Indonesia");
-        btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
+        bLang.setText(en ? "EN" : "ID");
+        subtitle.setText(tr("Editor transfer & GP", "Transfer & GP editor"));
+        updateMyBtn();
+        updateFileButtons();
+        updateEmptyText();
         search.setHint(tr("Cari nama pemain...", "Search player name..."));
         if (edit == null && ml == null)
             status.setText(tr("Buka EDIT.bin (untuk nama), lalu file ML. Setelah itu cari pemain dan ketuk untuk transfer.",
@@ -203,9 +392,10 @@ public class MainActivity extends Activity {
     }
 
     private void afterLoad() {
+        updateFileButtons();
         if (showMy && !myClubValid()) {            // other patch / save: the remembered club is not in these files
             showMy = false;
-            btnMy.setText(tr("Skuad Klub Saya", "My Club Squad"));
+            updateMyBtn();
         }
         if (edit == null) status.setText(tr("Sekarang buka EDIT.bin (untuk nama pemain & klub).", "Now open EDIT.bin (for player & club names)."));
         else if (ml == null) status.setText(tr("Sekarang buka file ML.", "Now open the ML file."));
@@ -226,7 +416,7 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         shown.clear(); adapter.clear();
-        if (edit == null || ml == null) { adapter.notifyDataSetChanged(); return; }
+        if (edit == null || ml == null) { adapter.notifyDataSetChanged(); updateEmptyText(); return; }
         String q = search.getText().toString().trim().toLowerCase();
         for (int i = 0; i < ml.playerCount() && shown.size() < 300; i++) {
             if (showMy && (ml.clubNumber(i) == MlBin.FREE_AGENTS || ml.clubCode(i) != myClubCode)) continue;
@@ -237,6 +427,7 @@ public class MainActivity extends Activity {
             }
         }
         adapter.notifyDataSetChanged();
+        updateEmptyText();
     }
 
     /** Show only my club's squad (handy for selling players); first use asks which club is mine. */
@@ -244,7 +435,7 @@ public class MainActivity extends Activity {
         if (edit == null || ml == null) { status.setText(tr("Buka EDIT.bin dan file ML dulu.", "Open EDIT.bin and the ML file first.")); return; }
         if (!myClubValid()) { chooseMyClub(); return; }
         showMy = !showMy;
-        btnMy.setText(showMy ? tr("Semua Pemain", "All Players") : tr("Skuad Klub Saya", "My Club Squad"));
+        updateMyBtn();
         refresh();
         if (showMy) status.setText(squadMsg());
         else status.setText(ml.playerCount() + tr(" pemain, slot negosiasi kosong: ", " players, free negotiation slots: ") + ml.freeNegotiationSlots());
@@ -256,7 +447,7 @@ public class MainActivity extends Activity {
             myClubCode = code;
             getSharedPreferences("pes", MODE_PRIVATE).edit().putInt("myClubCode", code).apply();
             showMy = true;
-            btnMy.setText(tr("Semua Pemain", "All Players"));
+            updateMyBtn();
             refresh();
             status.setText(squadMsg());
         });

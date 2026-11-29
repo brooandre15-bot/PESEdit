@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
         btnSave.setOnClickListener(v -> save());
         bGp.setOnClickListener(v -> editGp());
         btnMy.setOnClickListener(v -> toggleMyClub());
-        btnTargets.setOnClickListener(v -> toggleTargets());
+        btnTargets.setOnClickListener(v -> viewNego());
         bPick.setOnClickListener(v -> chooseMyClub());
         bLang.setOnClickListener(v -> {
             en = !en;
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) { refresh(); }
         });
         list.setOnItemClickListener((p, v, pos, id) -> chooseClub(shown.get(pos)));
-        list.setOnItemLongClickListener((p, v, pos, id) -> { toggleTarget(shown.get(pos)); return true; });
+        
         applyLanguage();
     }
 
@@ -349,8 +349,8 @@ public class MainActivity extends Activity {
     }
 
     private void updateTargetsBtn() {
-        btnTargets.setText(showTargets ? tr("Semua Pemain", "All Players") : tr("★ Pemain Incaran", "★ Target Players") + " (" + targets.size() + ")");
-        styleButton(btnTargets, showTargets ? OK : BTN, showTargets ? OK_P : BTN_P);
+        btnTargets.setText(tr("Lihat Nego", "View Nego"));
+        styleButton(btnTargets, BTN, BTN_P);
     }
 
     /** Long-press on a player: add / remove from the wish-list. */
@@ -633,22 +633,59 @@ public class MainActivity extends Activity {
         RadioButton rl = new RadioButton(this); rl.setText(tr("Pinjam", "Loan")); rl.setId(1002);
         rg.addView(rt); rg.addView(rl); rg.check(1001);
         box.addView(rg);
-        final EditText fee = num(box, tr("Biaya transfer (£, maks 21.474.836)", "Transfer fee (£, max 21,474,836)"), "0");
-        final EditText sal = num(box, tr("Gaji (£, maks 21.474.836)", "Salary (£, max 21,474,836)"), "0");
+        final EditText fee = num(box, tr("Biaya transfer (£, maks 9.999.999.999)", "Transfer fee (£, max 9,999,999,999)"), "0");
+        final EditText sal = num(box, tr("Gaji (£, maks 9.999.999.999)", "Salary (£, max 9,999,999,999)"), "0");
         final EditText yrs = num(box, tr("Lama kontrak (1-5 tahun)", "Contract length (1-5 years)"), "5");
         new AlertDialog.Builder(this).setTitle(playerName(mi) + " → " + destName).setView(box)
                 .setNegativeButton(tr("Batal", "Cancel"), null)
                 .setPositiveButton(tr("Buat", "Create"), (d, w) -> {
                     long f = parse(fee), sl = parse(sal);
                     boolean capped = f > MlBin.MAX_MONEY || sl > MlBin.MAX_MONEY;
+                    int cleared = ml.clearNegotiations(mi);   // one negotiation per player: duplicates can crash the game
                     int slot = ml.addNegotiation(mi, destClub, rg.getCheckedRadioButtonId() == 1002,
                             f, sl, (int) parse(yrs));
                     status.setText(slot < 0 ? tr("Slot negosiasi penuh", "Negotiation slots full")
                             : tr("Negosiasi dibuat (status: Saya Setujui). Tekan Simpan, lalu setujui di game. Slot kosong: ",
                                  "Negotiation created (status: I Will Approve). Press Save, then approve it in the game. Free slots: ")
                             + ml.freeNegotiationSlots()
-                            + (capped && slot >= 0 ? tr(" (nominal dibatasi ke 21.474.836)", " (amount capped to 21,474,836)") : ""));
+                            + (cleared > 0 ? tr(" (negosiasi lama pemain ini diganti)", " (old negotiation of this player replaced)") : "")
+                            + (capped && slot >= 0 ? tr(" (nominal dibatasi ke 9.999.999.999)", " (amount capped to 9,999,999,999)") : ""));
                 }).show();
+    }
+
+    /** Lists the negotiations stored in the ML save; tap one to delete it. */
+    private void viewNego() {
+        if (ml == null) { status.setText(tr("Buka file ML dulu.", "Open the ML file first.")); return; }
+        final List<MlBin.Nego> all = ml.negotiations();
+        final List<String> rows = new ArrayList<>();
+        Map<Integer, Integer> cl = ml.clubs();
+        for (MlBin.Nego n : all) {
+            String pn = n.player < ml.playerCount() ? playerName(n.player) : "#" + n.player;
+            Integer code = cl.get(n.destClub);
+            String cn = code == null ? "#" + n.destClub : (clubNames.get(code) == null ? "#" + n.destClub : clubNames.get(code));
+            rows.add(pn + " → " + cn + "\n" + (n.loan ? tr("Pinjam", "Loan") : "Transfer")
+                    + " | £" + String.format(java.util.Locale.US, "%,d", n.fee)
+                    + " | " + tr("Gaji", "Salary") + " £" + String.format(java.util.Locale.US, "%,d", n.salary)
+                    + " | " + n.years + tr(" th", " yr"));
+        }
+        if (all.isEmpty()) { status.setText(tr("Tidak ada negosiasi.", "No negotiations.")); return; }
+        ListView lv = new ListView(this);
+        lv.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows));
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(tr("Negosiasi", "Negotiations") + " (" + all.size() + ")" + " — " + tr("ketuk untuk hapus", "tap to delete"))
+                .setView(lv).setNegativeButton(tr("Tutup", "Close"), null).create();
+        lv.setOnItemClickListener((p, v, pos, id) -> {
+            dlg.dismiss();
+            final MlBin.Nego n = all.get(pos);
+            new AlertDialog.Builder(this).setMessage(rows.get(pos))
+                    .setNegativeButton(tr("Batal", "Cancel"), null)
+                    .setPositiveButton(tr("Hapus", "Delete"), (d, w) -> {
+                        ml.clearSlot(n.slot);
+                        status.setText(tr("Negosiasi dihapus. Tekan Simpan.", "Negotiation deleted. Press Save.")
+                                + " " + tr("Slot kosong: ", "Free slots: ") + ml.freeNegotiationSlots());
+                    }).show();
+        });
+        dlg.show();
     }
 
     /** Edit GP (Master League points) of the loaded ML save. */

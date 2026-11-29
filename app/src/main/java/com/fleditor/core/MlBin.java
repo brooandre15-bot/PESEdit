@@ -141,6 +141,9 @@ public final class MlBin extends PesFile {
     private int u32(int o) {
         return (plain[o] & 0xFF) | ((plain[o + 1] & 0xFF) << 8) | ((plain[o + 2] & 0xFF) << 16) | ((plain[o + 3] & 0xFF) << 24);
     }
+    /** money fields are 5 bytes (40 bit) little-endian, value x100 (the PC editor writes 9,999,999,999 this way) */
+    private long u40(int o) { long v = 0; for (int k = 4; k >= 0; k--) v = (v << 8) | (plain[o + k] & 0xFF); return v; }
+    private void p40(int o, long v) { for (int k = 0; k < 5; k++) plain[o + k] = (byte) (v >>> (8 * k)); }
     private void p32(int o, int v) { for (int k = 0; k < 4; k++) plain[o + k] = (byte) (v >>> (8 * k)); }
 
     private boolean negFree(int e) { return plain[HDR + e + 1] == 0 && u32(HDR + e + 4) == -1; }
@@ -167,7 +170,7 @@ public final class MlBin extends PesFile {
             Nego n = new Nego();
             n.slot = k; n.player = u16(plain, HDR + e + 4); n.destClub = u16(plain, HDR + e + 6);
             n.loan = (plain[HDR + e + 2] & 4) != 0;
-            n.fee = (u32(HDR + e + 8) & 0xFFFFFFFFL) / 100; n.salary = (u32(HDR + e + 0x18) & 0xFFFFFFFFL) / 100;
+            n.fee = u40(HDR + e + 8) / 100; n.salary = u40(HDR + e + 0x18) / 100;
             n.years = plain[HDR + e + 0x30] & 0xFF;
             r.add(n);
         }
@@ -178,8 +181,35 @@ public final class MlBin extends PesFile {
      * Adds a negotiation with status "I Will Approve" (the same entry the original editor writes).
      * fee and salary are in pounds (stored x100). Returns slot index, or -1 if the table is full/missing.
      */
-    /** Highest fee/salary in pounds: stored x100 in a signed 32-bit field (anything above shows as $0 in the game). */
-    public static final long MAX_MONEY = 21474836L;
+    /** Highest fee/salary in pounds (same as the PC editor): stored x100 in a 40-bit field. */
+    public static final long MAX_MONEY = 9999999999L;
+
+    /** Clears every negotiation of this ML player (copies a free slot over it). Returns how many were cleared. */
+    public int clearNegotiations(int player) {
+        int s = negStart();
+        if (s < 0) return 0;
+        int free = -1;
+        for (int k = 0; k < NEG_COUNT && free < 0; k++) if (negFree(s + k * NEG)) free = k;
+        if (free < 0) return 0;
+        int n = 0;
+        for (int k = 0; k < NEG_COUNT; k++) {
+            int e = s + k * NEG;
+            if (negFree(e) || u16(plain, HDR + e + 4) != player) continue;
+            System.arraycopy(plain, HDR + s + free * NEG, plain, HDR + e, NEG);
+            n++;
+        }
+        return n;
+    }
+
+    /** Frees one negotiation slot. */
+    public void clearSlot(int slot) {
+        int s = negStart();
+        if (s < 0) return;
+        int free = -1;
+        for (int k = 0; k < NEG_COUNT && free < 0; k++) if (negFree(s + k * NEG)) free = k;
+        if (free < 0 || free == slot) return;
+        System.arraycopy(plain, HDR + s + free * NEG, plain, HDR + s + slot * NEG, NEG);
+    }
 
     public int addNegotiation(int player, int destClub, boolean loan, long fee, long salary, int years) {
         int s = negStart();
@@ -191,8 +221,8 @@ public final class MlBin extends PesFile {
             plain[o + 2] = (byte) (loan ? 0xE4 : 0xE0);
             p16(plain, o + 4, player);
             p16(plain, o + 6, destClub);
-            p32(o + 8, (int) (Math.max(0L, Math.min(fee, MAX_MONEY)) * 100));
-            p32(o + 0x18, (int) (Math.max(0L, Math.min(salary, MAX_MONEY)) * 100));
+            p40(o + 8, Math.max(0L, Math.min(fee, MAX_MONEY)) * 100);
+            p40(o + 0x18, Math.max(0L, Math.min(salary, MAX_MONEY)) * 100);
             plain[o + 0x30] = (byte) Math.max(1, Math.min(years, 5));
             return k;
         }

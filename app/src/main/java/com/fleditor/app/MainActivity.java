@@ -678,15 +678,42 @@ public class MainActivity extends Activity {
             dlg.dismiss();
             final MlBin.Nego n = all.get(pos);
             new AlertDialog.Builder(this).setMessage(rows.get(pos))
-                    .setNegativeButton(tr("Batal", "Cancel"), null)
-                    .setPositiveButton(tr("Hapus", "Delete"), (d, w) -> {
+                    .setNegativeButton(tr("Hapus", "Delete"), (d, w) -> {
                         ml.clearSlot(n.slot);
                         status.setText(tr("Negosiasi dihapus. Tekan Simpan.", "Negotiation deleted. Press Save.")
                                 + " " + tr("Slot kosong: ", "Free slots: ") + ml.freeNegotiationSlots());
-                    }).show();
+                    })
+                    .setPositiveButton(tr("Ubah", "Edit"), (d, w) -> editNego(n))
+                    .setNeutralButton(tr("Batal", "Cancel"), null).show();
         });
         dlg.show();
     }
+
+    /** Edit terms of an existing negotiation. */
+    private void editNego(final MlBin.Nego n) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 20, 40, 0);
+        final RadioGroup rg = new RadioGroup(this);
+        RadioButton rt = new RadioButton(this); rt.setText("Transfer"); rt.setId(1001);
+        RadioButton rl = new RadioButton(this); rl.setText(tr("Pinjam", "Loan")); rl.setId(1002);
+        rg.addView(rt); rg.addView(rl); rg.check(n.loan ? 1002 : 1001);
+        box.addView(rg);
+        final EditText fee = num(box, tr("Biaya transfer (£, maks 9.999.999.999)", "Transfer fee (£, max 9,999,999,999)"), String.valueOf(n.fee));
+        final EditText sal = num(box, tr("Gaji (£, maks 9.999.999.999)", "Salary (£, max 9,999,999,999)"), String.valueOf(n.salary));
+        final EditText yrs = num(box, tr("Lama kontrak (1-5 tahun)", "Contract length (1-5 years)"), String.valueOf(Math.max(1, n.years)));
+        final android.widget.CheckBox ap = new android.widget.CheckBox(this);
+        ap.setText(tr("Status: Saya Setujui (I Will Approve)", "Status: I Will Approve")); ap.setChecked(true);
+        box.addView(ap);
+        new AlertDialog.Builder(this).setTitle(rows(n)).setView(box)
+                .setNegativeButton(tr("Batal", "Cancel"), null)
+                .setPositiveButton(tr("Simpan perubahan", "Apply"), (d, w) -> {
+                    ml.updateNegotiation(n.slot, rg.getCheckedRadioButtonId() == 1002, parse(fee), parse(sal), (int) parse(yrs), ap.isChecked());
+                    status.setText(tr("Negosiasi diubah. Tekan Simpan.", "Negotiation updated. Press Save."));
+                }).show();
+    }
+
+    private String rows(MlBin.Nego n) { return n.player < ml.playerCount() ? playerName(n.player) : "#" + n.player; }
 
     /** Edit GP (Master League points) of the loaded ML save. */
     private void editGp() {

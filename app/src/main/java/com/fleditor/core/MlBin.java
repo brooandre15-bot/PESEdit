@@ -201,6 +201,18 @@ public final class MlBin extends PesFile {
         return n;
     }
 
+    /** Edits an existing negotiation in place; approve=true sets status "I Will Approve". */
+    public void updateNegotiation(int slot, boolean loan, long fee, long salary, int years, boolean approve) {
+        int s = negStart();
+        if (s < 0 || slot < 0 || slot >= NEG_COUNT) return;
+        int o = HDR + s + slot * NEG;
+        if (approve) { plain[o + 1] = 0x30; plain[o + 2] = (byte) (loan ? 0xE4 : 0xE0); plain[o + 3] = 0x38; }
+        else plain[o + 2] = (byte) ((plain[o + 2] & ~4) | (loan ? 4 : 0));
+        p40(o + 8, Math.max(0L, Math.min(fee, MAX_MONEY)) * 100);
+        p40(o + 0x18, Math.max(0L, Math.min(salary, MAX_MONEY)) * 100);
+        plain[o + 0x30] = (byte) Math.max(1, Math.min(years, 5));
+    }
+
     /** Frees one negotiation slot. */
     public void clearSlot(int slot) {
         int s = negStart();

@@ -39,6 +39,15 @@ public final class MlBin extends PesFile {
         return id >= 1 && id <= 0xFFFFFFL;
     }
 
+    /** age 14..50 and sane club number: used to find the END of the table (ability copies can differ a lot after seasons are played) */
+    private boolean plausible(int p) {
+        int o = HDR + p;
+        if (p < 0 || o + REC > plain.length) return false;
+        long age = u16(plain, o + 8) | ((long) u16(plain, o + 10) << 16);
+        int cn = u16(plain, o + 0x0C);
+        return age >= 14 && age <= 50 && (cn <= MAX_CLUB_NO || cn == FREE_AGENTS);
+    }
+
     private int[] findTable() {
         int[] r = scan(true);
         return r != null ? r : scan(false);
@@ -54,7 +63,7 @@ public final class MlBin extends PesFile {
             int n = 0;
             // count with the relaxed test even when the start was found strictly: after seasons are played
             // some records no longer have identical ability copies, which would cut the table short
-            while (ok(p + n * REC, false, false)) n++;
+            while (plausible(p + n * REC)) n++;
             return new int[]{p, n};
         }
         return null;

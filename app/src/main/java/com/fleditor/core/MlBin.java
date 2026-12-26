@@ -59,7 +59,7 @@ public final class MlBin extends PesFile {
             boolean run = true;
             for (int k = 0; k < 60 && run; k++) run = ok(p + k * REC, strict, true);
             if (!run) continue;
-            while (ok(p - REC, strict, false)) p -= REC;   // extend without the ID check: edge records (dummy, special) have odd IDs
+            while (plausible(p - REC)) p -= REC;   // extend back with the loose age/club test: in played saves the first records can fail the strict test, and a wrong start shifts every player index (negotiations then point at the wrong players)
             int n = 0;
             // count with the relaxed test even when the start was found strictly: after seasons are played
             // some records no longer have identical ability copies, which would cut the table short
